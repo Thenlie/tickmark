@@ -12,7 +12,7 @@ import { createDraft, deleteUntouchedDrafts } from '@/db/climbs';
 import { useClimbs } from '@/hooks/use-climb';
 import { useTheme } from '@/hooks/use-theme';
 
-export default function HomeScreen() {
+export default function ContributeScreen() {
   const theme = useTheme();
   const db = useSQLiteContext();
   const climbs = useClimbs();
@@ -32,7 +32,7 @@ export default function HomeScreen() {
   return (
     <ThemedView style={styles.container}>
       <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right', 'bottom']}>
-        <ThemedText type="subtitle">Tickmark</ThemedText>
+        <ThemedText type="subtitle">Contribute</ThemedText>
 
         <SectionList
           style={styles.list}

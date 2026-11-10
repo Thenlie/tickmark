@@ -28,7 +28,7 @@ export default function RootLayout() {
         <SubmissionQueue />
         <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
           <Stack screenOptions={{ headerBackButtonDisplayMode: 'minimal' }}>
-            <Stack.Screen name="index" options={{ headerShown: false }} />
+            <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
             <Stack.Screen name="climb/[id]/setup" options={{ title: 'Add a climb' }} />
             <Stack.Screen name="climb/[id]/area" options={{ title: 'Where is it?' }} />
             <Stack.Screen name="climb/[id]/index" options={{ title: 'Climb' }} />

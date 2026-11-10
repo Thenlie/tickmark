@@ -54,7 +54,7 @@ function Review({ bundle }: { bundle: ClimbBundle }) {
     await queueSubmission(db, climb.id);
     // Runs in the background; offline it just waits for the next connection.
     void sendPendingClimbs(db).catch(() => {});
-    router.dismissTo('/');
+    router.dismissTo('/contribute');
   };
 
   return (
