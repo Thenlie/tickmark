@@ -99,7 +99,7 @@ export async function replaceAreaClimbs(db: SQLiteDatabase, areaId: string, clim
 
 export async function listAreaClimbs(db: SQLiteDatabase, areaId: string): Promise<AreaClimb[]> {
   const rows = await db.getAllAsync<{ area_id: string; climb_id: string; name: string; grade: string | null }>(
-    'SELECT * FROM area_climbs WHERE area_id = ?',
+    'SELECT * FROM area_climbs WHERE area_id = ? ORDER BY name COLLATE NOCASE',
     areaId,
   );
   return rows.map((r) => ({ areaId: r.area_id, climbId: r.climb_id, name: r.name, grade: r.grade }));

@@ -76,6 +76,14 @@ const MIGRATIONS: string[] = [
   ALTER TABLE climbs ADD COLUMN sync_error TEXT;
   ALTER TABLE climbs ADD COLUMN submitted_version INTEGER;
   `,
+  `
+  CREATE TABLE remote_climbs (
+    id TEXT PRIMARY KEY NOT NULL,
+    area_id TEXT,
+    data TEXT NOT NULL,
+    fetched_at INTEGER NOT NULL
+  );
+  `,
 ];
 
 export async function migrateDbIfNeeded(db: SQLiteDatabase) {

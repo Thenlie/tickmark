@@ -1,14 +1,17 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { replaceAreaClimbs, upsertAreas, type AreaInput } from '@/db/areas';
+import { upsertRemoteClimbs } from '@/db/remote-climbs';
 
 import { gql } from './client';
 import {
   AREA_QUERY,
+  CLIMB_QUERY,
   COUNTRIES_QUERY,
   CRAGS_NEAR_QUERY,
   SEARCH_AREAS_QUERY,
   type AreaQueryResult,
+  type ClimbQueryResult,
   type CountriesResult,
   type CragsNearResult,
   type RemoteArea,
@@ -38,12 +41,12 @@ function toAreaInput(a: RemoteArea): AreaInput {
   };
 }
 
-function firstGrade(grades: RemoteGrades | null): string | null {
+export function firstGrade(grades: RemoteGrades | null): string | null {
   if (!grades) return null;
   return Object.values(grades).find((g): g is string => typeof g === 'string' && g !== '') ?? null;
 }
 
-/** Refreshes one area, its direct children and (for leaf areas) its climb names. */
+/** Refreshes one area, its direct children and (for leaf areas) its climbs. */
 export async function refreshArea(db: SQLiteDatabase, id: string): Promise<void> {
   const { area } = await gql<AreaQueryResult>(AREA_QUERY, { uuid: id });
   if (!area) return;
@@ -54,6 +57,14 @@ export async function refreshArea(db: SQLiteDatabase, id: string): Promise<void>
     area.uuid,
     area.climbs.map((c) => ({ areaId: area.uuid, climbId: c.uuid, name: c.name, grade: firstGrade(c.grades) })),
   );
+  await upsertRemoteClimbs(db, area.uuid, area.climbs);
+}
+
+export async function refreshClimb(db: SQLiteDatabase, id: string): Promise<void> {
+  const { climb } = await gql<ClimbQueryResult>(CLIMB_QUERY, { uuid: id });
+  if (!climb) return;
+  const { parent, ...rest } = climb;
+  await upsertRemoteClimbs(db, parent?.uuid ?? null, [rest]);
 }
 
 export async function refreshCountries(db: SQLiteDatabase): Promise<void> {

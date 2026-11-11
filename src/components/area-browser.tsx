@@ -1,0 +1,187 @@
+import { useNetworkState } from 'expo-network';
+import { router, Stack } from 'expo-router';
+import { useSQLiteContext } from 'expo-sqlite';
+import { useEffect, useState } from 'react';
+import { Pressable, SectionList, StyleSheet } from 'react-native';
+
+import type { Area } from '@/climb/types';
+import { ThemedText } from '@/components/themed-text';
+import { ThemedView } from '@/components/themed-view';
+import { Spacing } from '@/constants/theme';
+import { getArea, getChildren, listAreaClimbs, searchCached, type AreaClimb } from '@/db/areas';
+import { useDbQuery } from '@/hooks/use-db-query';
+import { useTheme } from '@/hooks/use-theme';
+import { refreshArea, refreshCountries, searchRemote } from '@/openbeta/area-cache';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+type Section = { title: string; data: Area[] } | { title: string; data: AreaClimb[] };
+
+/**
+ * Browses the OpenBeta area tree from the local cache: countries at the top, then
+ * sub-areas, then the climbs in a crag. Refreshes from OpenBeta in the background
+ * when online; offline it shows whatever has been cached. The top level (no `areaId`)
+ * also has an area search.
+ */
+export function AreaBrowser({ areaId }: { areaId: string | null }) {
+  const db = useSQLiteContext();
+  const theme = useTheme();
+  const network = useNetworkState();
+  const online = network.isInternetReachable !== false && network.isConnected !== false;
+  const [query, setQuery] = useState('');
+  const q = areaId ? '' : query.trim();
+  const searching = q.length >= 2;
+
+  const { data } = useDbQuery<{ area: Area | null; sections: Section[] }>(
+    async (db) => {
+      if (searching) {
+        const results = await searchCached(db, q);
+        return { area: null, sections: results.length > 0 ? [{ title: 'Results', data: results }] : [] };
+      }
+      const [area, children, climbs] = await Promise.all([
+        areaId ? getArea(db, areaId) : Promise.resolve(null),
+        getChildren(db, areaId),
+        areaId ? listAreaClimbs(db, areaId) : Promise.resolve([]),
+      ]);
+      const sections: Section[] = [
+        { title: areaId ? 'Areas' : 'Countries', data: children },
+        { title: 'Climbs', data: climbs },
+      ];
+      return { area, sections: sections.filter((s) => s.data.length > 0) };
+    },
+    ['areas', 'area_climbs'],
+    `${areaId ?? ''}|${q}`,
+  );
+
+  // Errors are expected offline and ignored; the cache is still shown.
+  useEffect(() => {
+    if (!online) return;
+    if (!areaId) {
+      void getChildren(db, null).then((roots) => {
+        if (roots.length === 0) refreshCountries(db).catch(() => {});
+      });
+      return;
+    }
+    void getArea(db, areaId).then((a) => {
+      if (!a?.childrenFetchedAt || Date.now() - a.childrenFetchedAt > DAY_MS) {
+        refreshArea(db, areaId).catch(() => {});
+      }
+    });
+  }, [db, online, areaId]);
+
+  useEffect(() => {
+    if (!online || !searching) return;
+    const t = setTimeout(() => searchRemote(db, q).catch(() => {}), 400);
+    return () => clearTimeout(t);
+  }, [db, online, searching, q]);
+
+  return (
+    <ThemedView style={styles.flex}>
+      {areaId ? (
+        <Stack.Screen options={{ title: data?.area?.name ?? '' }} />
+      ) : (
+        <Stack.SearchBar
+          placeholder="Search areas"
+          autoCapitalize="none"
+          onChangeText={(e) => setQuery(e.nativeEvent.text)}
+          onCancelButtonPress={() => setQuery('')}
+        />
+      )}
+      <SectionList<Area | AreaClimb, Section>
+        sections={data?.sections ?? []}
+        keyExtractor={(item) => ('climbId' in item ? item.climbId : item.id)}
+        contentInsetAdjustmentBehavior="automatic"
+        contentContainerStyle={styles.content}
+        stickySectionHeadersEnabled={false}
+        ListHeaderComponent={
+          <ThemedView style={styles.header}>
+            {data?.area && data.area.pathTokens.length > 1 && (
+              <ThemedText type="small" themeColor="textSecondary">
+                {data.area.pathTokens.slice(0, -1).join(' › ')}
+              </ThemedText>
+            )}
+            {!online && (
+              <ThemedText type="small" themeColor="textSecondary">
+                Offline. Showing areas saved on this phone.
+              </ThemedText>
+            )}
+          </ThemedView>
+        }
+        renderSectionHeader={({ section }) => (
+          <ThemedText type="smallBold" themeColor="textSecondary" style={styles.sectionTitle}>
+            {section.title.toUpperCase()}
+          </ThemedText>
+        )}
+        renderItem={({ item }) =>
+          'climbId' in item ? (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => router.push({ pathname: '/explore/climb/[id]', params: { id: item.climbId } })}
+              style={({ pressed }) => pressed && styles.pressed}>
+              <ThemedView type="backgroundElement" style={styles.row}>
+                <ThemedText numberOfLines={1} style={styles.rowText}>
+                  {item.name}
+                </ThemedText>
+                {item.grade && (
+                  <ThemedText type="smallBold" style={{ color: theme.primary }}>
+                    {item.grade}
+                  </ThemedText>
+                )}
+              </ThemedView>
+            </Pressable>
+          ) : (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => router.push({ pathname: '/explore/[id]', params: { id: item.id } })}
+              style={({ pressed }) => pressed && styles.pressed}>
+              <ThemedView type="backgroundElement" style={styles.row}>
+                <ThemedView type="backgroundElement" style={styles.rowText}>
+                  <ThemedText numberOfLines={1}>{item.name}</ThemedText>
+                  {searching && item.pathTokens.length > 1 && (
+                    <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
+                      {item.pathTokens.slice(0, -1).join(' › ')}
+                    </ThemedText>
+                  )}
+                </ThemedView>
+                <ThemedText type="small" style={{ color: item.isLeaf ? theme.primary : theme.textSecondary }}>
+                  {item.isLeaf ? (item.isBoulder ? 'Boulder' : 'Crag') : '›'}
+                </ThemedText>
+              </ThemedView>
+            </Pressable>
+          )
+        }
+        ListEmptyComponent={
+          data ? (
+            <ThemedText themeColor="textSecondary" style={styles.empty}>
+              {searching
+                ? online
+                  ? 'Searching OpenBeta…'
+                  : 'No saved areas match. Search OpenBeta again when you have signal.'
+                : online
+                  ? 'Loading from OpenBeta…'
+                  : 'Nothing saved for this area yet. Check back when you have signal.'}
+            </ThemedText>
+          ) : undefined
+        }
+      />
+    </ThemedView>
+  );
+}
+
+const styles = StyleSheet.create({
+  flex: { flex: 1 },
+  content: { padding: Spacing.four, gap: Spacing.two },
+  header: { gap: Spacing.two },
+  sectionTitle: { marginTop: Spacing.three, marginBottom: Spacing.one, letterSpacing: 0.6 },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.three,
+    padding: Spacing.three,
+    borderRadius: Spacing.three,
+    marginBottom: Spacing.two,
+  },
+  rowText: { flex: 1, gap: Spacing.half },
+  empty: { paddingVertical: Spacing.five, textAlign: 'center' },
+  pressed: { opacity: 0.7 },
+});
