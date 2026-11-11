@@ -54,6 +54,18 @@ export function AreaBrowser({ areaId }: { areaId: string | null }) {
   });
   useScrollToTop(scrollTarget);
 
+  // Outcome of the latest OpenBeta request for this screen, keyed so a result for a
+  // previous area or query is ignored. No entry yet means a request is pending or about
+  // to start (when online).
+  const key = `${areaId ?? ''}|${q}`;
+  const [remote, setRemote] = useState<{ key: string; status: 'done' | 'failed' } | null>(null);
+  const remoteStatus = remote?.key === key ? remote.status : null;
+  const track = (k: string, request: Promise<void>) =>
+    request.then(
+      () => setRemote({ key: k, status: 'done' }),
+      () => setRemote({ key: k, status: 'failed' }),
+    );
+
   const { data } = useDbQuery<{ area: Area | null; favorite: boolean; sections: Section[] }>(
     async (db) => {
       if (searching) {
@@ -76,28 +88,29 @@ export function AreaBrowser({ areaId }: { areaId: string | null }) {
       return { area, favorite, sections: sections.filter((s) => s.data.length > 0) };
     },
     ['areas', 'area_climbs', 'favorite_areas'],
-    `${areaId ?? ''}|${q}`,
+    key,
   );
 
-  // Errors are expected offline and ignored; the cache is still shown.
+  // Errors are expected offline; the cache is still shown.
   useEffect(() => {
     if (!online) return;
+    const k = `${areaId ?? ''}|`;
     if (!areaId) {
       void getChildren(db, null).then((roots) => {
-        if (roots.length === 0) refreshCountries(db).catch(() => {});
+        if (roots.length === 0) void track(k, refreshCountries(db));
       });
       return;
     }
     void getArea(db, areaId).then((a) => {
       if (!a?.childrenFetchedAt || Date.now() - a.childrenFetchedAt > DAY_MS) {
-        refreshArea(db, areaId).catch(() => {});
+        void track(k, refreshArea(db, areaId));
       }
     });
   }, [db, online, areaId]);
 
   useEffect(() => {
     if (!online || !searching) return;
-    const t = setTimeout(() => searchRemote(db, q).catch(() => {}), 400);
+    const t = setTimeout(() => void track(`|${q}`, searchRemote(db, q)), 400);
     return () => clearTimeout(t);
   }, [db, online, searching, q]);
 
@@ -206,19 +219,38 @@ export function AreaBrowser({ areaId }: { areaId: string | null }) {
         ListEmptyComponent={
           data ? (
             <ThemedText themeColor="textSecondary" style={styles.empty}>
-              {searching
-                ? online
-                  ? 'Searching OpenBeta…'
-                  : 'No saved areas match. Search OpenBeta again when you have signal.'
-                : online
-                  ? 'Loading from OpenBeta…'
-                  : 'Nothing saved for this area yet. Check back when you have signal.'}
+              {emptyMessage({ searching, online, remoteStatus, loaded: !!data.area?.childrenFetchedAt, areaId })}
             </ThemedText>
           ) : undefined
         }
       />
     </>
   );
+}
+
+function emptyMessage({
+  searching,
+  online,
+  remoteStatus,
+  loaded,
+  areaId,
+}: {
+  searching: boolean;
+  online: boolean;
+  remoteStatus: 'done' | 'failed' | null;
+  loaded: boolean;
+  areaId: string | null;
+}): string {
+  if (searching) {
+    if (remoteStatus === 'done') return 'No areas match on OpenBeta.';
+    if (remoteStatus === 'failed') return "No saved areas match, and OpenBeta couldn't be reached.";
+    return online ? 'Searching OpenBeta…' : 'No saved areas match. Search OpenBeta again when you have signal.';
+  }
+  if (remoteStatus === 'done' || loaded) {
+    return areaId ? 'OpenBeta has no areas or climbs here yet.' : 'No countries found on OpenBeta.';
+  }
+  if (remoteStatus === 'failed') return "Couldn't load from OpenBeta. Try again later.";
+  return online ? 'Loading from OpenBeta…' : 'Nothing saved for this area yet. Check back when you have signal.';
 }
 
 const styles = StyleSheet.create({
