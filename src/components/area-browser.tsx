@@ -1,4 +1,5 @@
 import { useNetworkState } from 'expo-network';
+import { SymbolView } from 'expo-symbols';
 import { router, Stack } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useState } from 'react';
@@ -8,20 +9,29 @@ import type { Area } from '@/climb/types';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
-import { getArea, getChildren, listAreaClimbs, searchCached, type AreaClimb } from '@/db/areas';
+import {
+  getArea,
+  getChildren,
+  isFavoriteArea,
+  listAreaClimbs,
+  listFavoriteAreas,
+  searchCached,
+  setFavoriteArea,
+  type AreaClimb,
+} from '@/db/areas';
 import { useDbQuery } from '@/hooks/use-db-query';
 import { useTheme } from '@/hooks/use-theme';
 import { refreshArea, refreshCountries, searchRemote } from '@/openbeta/area-cache';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-type Section = { title: string; data: Area[] } | { title: string; data: AreaClimb[] };
+type Section = { title: string; data: Area[]; showPath?: boolean } | { title: string; data: AreaClimb[] };
 
 /**
  * Browses the OpenBeta area tree from the local cache: countries at the top, then
  * sub-areas, then the climbs in a crag. Refreshes from OpenBeta in the background
  * when online; offline it shows whatever has been cached. The top level (no `areaId`)
- * also has an area search.
+ * lists favorite areas and has an area search; area screens have a favorite toggle.
  */
 export function AreaBrowser({ areaId }: { areaId: string | null }) {
   const db = useSQLiteContext();
@@ -32,24 +42,28 @@ export function AreaBrowser({ areaId }: { areaId: string | null }) {
   const q = areaId ? '' : query.trim();
   const searching = q.length >= 2;
 
-  const { data } = useDbQuery<{ area: Area | null; sections: Section[] }>(
+  const { data } = useDbQuery<{ area: Area | null; favorite: boolean; sections: Section[] }>(
     async (db) => {
       if (searching) {
         const results = await searchCached(db, q);
-        return { area: null, sections: results.length > 0 ? [{ title: 'Results', data: results }] : [] };
+        const sections = results.length > 0 ? [{ title: 'Results', data: results, showPath: true }] : [];
+        return { area: null, favorite: false, sections };
       }
-      const [area, children, climbs] = await Promise.all([
+      const [area, favorite, favorites, children, climbs] = await Promise.all([
         areaId ? getArea(db, areaId) : Promise.resolve(null),
+        areaId ? isFavoriteArea(db, areaId) : Promise.resolve(false),
+        areaId ? Promise.resolve([]) : listFavoriteAreas(db),
         getChildren(db, areaId),
         areaId ? listAreaClimbs(db, areaId) : Promise.resolve([]),
       ]);
       const sections: Section[] = [
+        { title: 'Favorites', data: favorites, showPath: true },
         { title: areaId ? 'Areas' : 'Countries', data: children },
         { title: 'Climbs', data: climbs },
       ];
-      return { area, sections: sections.filter((s) => s.data.length > 0) };
+      return { area, favorite, sections: sections.filter((s) => s.data.length > 0) };
     },
-    ['areas', 'area_climbs'],
+    ['areas', 'area_climbs', 'favorite_areas'],
     `${areaId ?? ''}|${q}`,
   );
 
@@ -78,7 +92,30 @@ export function AreaBrowser({ areaId }: { areaId: string | null }) {
   return (
     <ThemedView style={styles.flex}>
       {areaId ? (
-        <Stack.Screen options={{ title: data?.area?.name ?? '' }} />
+        <Stack.Screen
+          options={{
+            title: data?.area?.name ?? '',
+            headerRight: () =>
+              data?.area && (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={data.favorite ? 'Remove from favorites' : 'Add to favorites'}
+                  accessibilityState={{ selected: data.favorite }}
+                  hitSlop={Spacing.two}
+                  onPress={() => setFavoriteArea(db, areaId, !data.favorite)}>
+                  <SymbolView
+                    name={
+                      data.favorite
+                        ? { ios: 'heart.fill', android: 'favorite' }
+                        : { ios: 'heart', android: 'favorite_border' }
+                    }
+                    tintColor={data.favorite ? theme.primary : theme.text}
+                    size={24}
+                  />
+                </Pressable>
+              ),
+          }}
+        />
       ) : (
         <Stack.SearchBar
           placeholder="Search areas"
@@ -112,7 +149,7 @@ export function AreaBrowser({ areaId }: { areaId: string | null }) {
             {section.title.toUpperCase()}
           </ThemedText>
         )}
-        renderItem={({ item }) =>
+        renderItem={({ item, section }) =>
           'climbId' in item ? (
             <Pressable
               accessibilityRole="button"
@@ -137,7 +174,7 @@ export function AreaBrowser({ areaId }: { areaId: string | null }) {
               <ThemedView type="backgroundElement" style={styles.row}>
                 <ThemedView type="backgroundElement" style={styles.rowText}>
                   <ThemedText numberOfLines={1}>{item.name}</ThemedText>
-                  {searching && item.pathTokens.length > 1 && (
+                  {'showPath' in section && section.showPath && item.pathTokens.length > 1 && (
                     <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
                       {item.pathTokens.slice(0, -1).join(' › ')}
                     </ThemedText>

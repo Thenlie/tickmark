@@ -84,6 +84,12 @@ const MIGRATIONS: string[] = [
     fetched_at INTEGER NOT NULL
   );
   `,
+  `
+  CREATE TABLE favorite_areas (
+    area_id TEXT PRIMARY KEY NOT NULL,
+    created_at INTEGER NOT NULL
+  );
+  `,
 ];
 
 export async function migrateDbIfNeeded(db: SQLiteDatabase) {

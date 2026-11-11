@@ -174,3 +174,23 @@ export async function recentAreas(db: SQLiteDatabase, limit = 5): Promise<Area[]
   );
   return rows.map(toArea);
 }
+
+/** Favorited areas, alphabetical. Only areas already in the cache are returned. */
+export async function listFavoriteAreas(db: SQLiteDatabase): Promise<Area[]> {
+  const rows = await db.getAllAsync<AreaRow>(
+    `SELECT a.* FROM areas a JOIN favorite_areas f ON f.area_id = a.id ORDER BY a.name COLLATE NOCASE`,
+  );
+  return rows.map(toArea);
+}
+
+export async function isFavoriteArea(db: SQLiteDatabase, id: string): Promise<boolean> {
+  return (await db.getFirstAsync('SELECT 1 FROM favorite_areas WHERE area_id = ?', id)) != null;
+}
+
+export async function setFavoriteArea(db: SQLiteDatabase, id: string, favorite: boolean): Promise<void> {
+  if (favorite) {
+    await db.runAsync('INSERT OR IGNORE INTO favorite_areas (area_id, created_at) VALUES (?, ?)', id, Date.now());
+  } else {
+    await db.runAsync('DELETE FROM favorite_areas WHERE area_id = ?', id);
+  }
+}
