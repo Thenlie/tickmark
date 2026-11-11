@@ -14,6 +14,7 @@ type AreaRow = {
   is_boulder: number;
   lat: number | null;
   lng: number | null;
+  total_climbs: number | null;
   fetched_at: number;
   children_fetched_at: number | null;
 };
@@ -32,6 +33,7 @@ function toArea(r: AreaRow): Area {
     isBoulder: r.is_boulder === 1,
     lat: r.lat,
     lng: r.lng,
+    totalClimbs: r.total_climbs,
     fetchedAt: r.fetched_at,
     childrenFetchedAt: r.children_fetched_at,
   };
@@ -49,8 +51,8 @@ export async function upsertAreas(
   await db.withTransactionAsync(async () => {
     for (const a of areas) {
       await db.runAsync(
-        `INSERT INTO areas (id, name, parent_id, ancestors, path_tokens, grade_context, is_leaf, is_boulder, lat, lng, fetched_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO areas (id, name, parent_id, ancestors, path_tokens, grade_context, is_leaf, is_boulder, lat, lng, total_climbs, fetched_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET
            name = excluded.name,
            parent_id = COALESCE(excluded.parent_id, areas.parent_id),
@@ -61,6 +63,7 @@ export async function upsertAreas(
            is_boulder = excluded.is_boulder,
            lat = COALESCE(excluded.lat, areas.lat),
            lng = COALESCE(excluded.lng, areas.lng),
+           total_climbs = COALESCE(excluded.total_climbs, areas.total_climbs),
            fetched_at = excluded.fetched_at`,
         a.id,
         a.name,
@@ -72,6 +75,7 @@ export async function upsertAreas(
         a.isBoulder ? 1 : 0,
         a.lat,
         a.lng,
+        a.totalClimbs,
         now,
       );
     }

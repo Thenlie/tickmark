@@ -90,6 +90,9 @@ const MIGRATIONS: string[] = [
     created_at INTEGER NOT NULL
   );
   `,
+  `
+  ALTER TABLE areas ADD COLUMN total_climbs INTEGER;
+  `,
 ];
 
 export async function migrateDbIfNeeded(db: SQLiteDatabase) {

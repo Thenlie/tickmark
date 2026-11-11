@@ -88,6 +88,8 @@ export type Area = {
   isBoulder: boolean;
   lat: number | null;
   lng: number | null;
+  /** Climbs in this area and everything under it, per OpenBeta. Null until fetched. */
+  totalClimbs: number | null;
   fetchedAt: number;
   childrenFetchedAt: number | null;
 };

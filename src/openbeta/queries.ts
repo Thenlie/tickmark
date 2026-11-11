@@ -7,6 +7,7 @@ const AREA_FIELDS = `
   gradeContext
   pathTokens
   ancestors
+  totalClimbs
   metadata { leaf isBoulder lat lng }
 `;
 
@@ -70,6 +71,7 @@ export type RemoteArea = {
   gradeContext: string | null;
   pathTokens: string[] | null;
   ancestors: string[] | null;
+  totalClimbs: number | null;
   metadata: { leaf: boolean; isBoulder: boolean | null; lat: number | null; lng: number | null };
 };
 

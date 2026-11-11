@@ -38,6 +38,7 @@ function toAreaInput(a: RemoteArea): AreaInput {
     isBoulder: a.metadata.isBoulder ?? false,
     lat: a.metadata.lat,
     lng: a.metadata.lng,
+    totalClimbs: a.totalClimbs,
   };
 }
 

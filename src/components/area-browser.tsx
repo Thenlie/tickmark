@@ -69,7 +69,7 @@ export function AreaBrowser({ areaId }: { areaId: string | null }) {
   const { data } = useDbQuery<{ area: Area | null; favorite: boolean; sections: Section[] }>(
     async (db) => {
       if (searching) {
-        const results = await searchCached(db, q);
+        const results = (await searchCached(db, q)).filter(hasClimbs);
         const sections = results.length > 0 ? [{ title: 'Results', data: results, showPath: true }] : [];
         return { area: null, favorite: false, sections };
       }
@@ -82,7 +82,7 @@ export function AreaBrowser({ areaId }: { areaId: string | null }) {
       ]);
       const sections: Section[] = [
         { title: 'Favorites', data: favorites, showPath: true },
-        { title: areaId ? 'Areas' : 'Countries', data: children },
+        { title: areaId ? 'Areas' : 'Countries', data: children.filter(hasClimbs) },
         { title: 'Climbs', data: climbs },
       ];
       return { area, favorite, sections: sections.filter((s) => s.data.length > 0) };
@@ -97,7 +97,8 @@ export function AreaBrowser({ areaId }: { areaId: string | null }) {
     const k = `${areaId ?? ''}|`;
     if (!areaId) {
       void getChildren(db, null).then((roots) => {
-        if (roots.length === 0) void track(k, refreshCountries(db));
+        // Countries cached before climb totals were stored have none; refetch to get them.
+        if (roots.length === 0 || roots.some((r) => r.totalClimbs == null)) void track(k, refreshCountries(db));
       });
       return;
     }
@@ -226,6 +227,11 @@ export function AreaBrowser({ areaId }: { areaId: string | null }) {
       />
     </>
   );
+}
+
+/** Hides areas OpenBeta reports as having no climbs. Unknown totals are shown. */
+function hasClimbs(area: Area): boolean {
+  return area.totalClimbs !== 0;
 }
 
 function emptyMessage({

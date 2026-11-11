@@ -49,6 +49,7 @@ const leafArea: Area = {
   isBoulder: false,
   lat: 37.4,
   lng: -118.5,
+  totalClimbs: null,
   fetchedAt: 0,
   childrenFetchedAt: null,
 };
