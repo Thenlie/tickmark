@@ -1,9 +1,9 @@
 import { useNetworkState } from 'expo-network';
 import { SymbolView } from 'expo-symbols';
-import { router, Stack } from 'expo-router';
+import { router, Stack, useScrollToTop } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { useEffect, useState } from 'react';
-import { Pressable, SectionList, StyleSheet } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Platform, Pressable, SectionList, StyleSheet } from 'react-native';
 
 import type { Area } from '@/climb/types';
 import { ThemedText } from '@/components/themed-text';
@@ -41,6 +41,18 @@ export function AreaBrowser({ areaId }: { areaId: string | null }) {
   const [query, setQuery] = useState('');
   const q = areaId ? '' : query.trim();
   const searching = q.length >= 2;
+  const listRef = useRef<SectionList<Area | AreaClimb, Section>>(null);
+  // Re-tapping the Explore tab scrolls the root list back to the top. iOS native tabs do
+  // this themselves (the list must be the screen's first native child for them to find it),
+  // so only Android needs it. SectionList's ref type doesn't match what useScrollToTop
+  // accepts, so hand it a thin wrapper.
+  const scrollTarget = useRef({
+    scrollToTop: () => {
+      if (Platform.OS !== 'android') return;
+      listRef.current?.getScrollResponder()?.scrollTo({ y: 0, animated: true });
+    },
+  });
+  useScrollToTop(scrollTarget);
 
   const { data } = useDbQuery<{ area: Area | null; favorite: boolean; sections: Section[] }>(
     async (db) => {
@@ -89,8 +101,10 @@ export function AreaBrowser({ areaId }: { areaId: string | null }) {
     return () => clearTimeout(t);
   }, [db, online, searching, q]);
 
+  // No wrapping view: the SectionList must be the screen's first native child so the iOS
+  // large title collapses on scroll and native tab scroll-to-top can find it.
   return (
-    <ThemedView style={styles.flex}>
+    <>
       {areaId ? (
         <Stack.Screen
           options={{
@@ -125,6 +139,8 @@ export function AreaBrowser({ areaId }: { areaId: string | null }) {
         />
       )}
       <SectionList<Area | AreaClimb, Section>
+        ref={listRef}
+        style={{ flex: 1, backgroundColor: theme.background }}
         sections={data?.sections ?? []}
         keyExtractor={(item) => ('climbId' in item ? item.climbId : item.id)}
         contentInsetAdjustmentBehavior="automatic"
@@ -201,12 +217,11 @@ export function AreaBrowser({ areaId }: { areaId: string | null }) {
           ) : undefined
         }
       />
-    </ThemedView>
+    </>
   );
 }
 
 const styles = StyleSheet.create({
-  flex: { flex: 1 },
   content: { padding: Spacing.four, gap: Spacing.two },
   header: { gap: Spacing.two },
   sectionTitle: { marginTop: Spacing.three, marginBottom: Spacing.one, letterSpacing: 0.6 },
