@@ -1,9 +1,9 @@
 import { useNetworkState } from 'expo-network';
 import { SymbolView } from 'expo-symbols';
-import { router, Stack, useScrollToTop } from 'expo-router';
+import { router, Stack, useNavigation, useScrollToTop } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useRef, useState } from 'react';
-import { Platform, Pressable, SectionList, StyleSheet } from 'react-native';
+import { Platform, Pressable, SectionList, StyleSheet, View } from 'react-native';
 
 import type { Area } from '@/climb/types';
 import { ThemedText } from '@/components/themed-text';
@@ -162,11 +162,7 @@ export function AreaBrowser({ areaId }: { areaId: string | null }) {
         stickySectionHeadersEnabled={false}
         ListHeaderComponent={
           <ThemedView style={styles.header}>
-            {data?.area && data.area.pathTokens.length > 1 && (
-              <ThemedText type="small" themeColor="textSecondary">
-                {data.area.pathTokens.slice(0, -1).join(' › ')}
-              </ThemedText>
-            )}
+            {data?.area && data.area.pathTokens.length > 1 && <Breadcrumbs area={data.area} />}
             {!online && (
               <ThemedText type="small" themeColor="textSecondary">
                 Offline. Showing areas saved on this phone.
@@ -229,6 +225,58 @@ export function AreaBrowser({ areaId }: { areaId: string | null }) {
   );
 }
 
+/**
+ * The area's parents, each tappable. Tapping one pops back to that area's screen when it's
+ * already in the stack, and pushes it otherwise (e.g. when this area was opened from search
+ * or favorites).
+ */
+function Breadcrumbs({ area }: { area: Area }) {
+  const navigation = useNavigation();
+  const theme = useTheme();
+  const names = area.pathTokens.slice(0, -1);
+  // `ancestors` and `pathTokens` both run root → parent; only link them when they line up.
+  const ids = area.ancestors.length === names.length ? area.ancestors : null;
+
+  const open = (id: string) => {
+    // Pop by count: `router.dismissTo` matches stack screens by route name only, so it
+    // would just swap the params of the current `[id]` screen.
+    const state = navigation.getState();
+    const routes = state?.routes.slice(0, state.index + 1) ?? [];
+    const target = routes.findLastIndex((r) => (r.params as { id?: string } | undefined)?.id === id);
+    if (target !== -1) router.dismiss(routes.length - 1 - target);
+    else router.push({ pathname: '/explore/[id]', params: { id } });
+  };
+
+  return (
+    <View style={styles.breadcrumbs}>
+      {names.map((name, i) => (
+        <View key={i} style={styles.breadcrumb}>
+          {i > 0 && (
+            <ThemedText type="small" themeColor="textSecondary">
+              ›
+            </ThemedText>
+          )}
+          {ids ? (
+            <Pressable
+              accessibilityRole="link"
+              hitSlop={Spacing.two}
+              onPress={() => open(ids[i])}
+              style={({ pressed }) => pressed && styles.pressed}>
+              <ThemedText type="small" style={{ color: theme.primary }}>
+                {name}
+              </ThemedText>
+            </Pressable>
+          ) : (
+            <ThemedText type="small" themeColor="textSecondary">
+              {name}
+            </ThemedText>
+          )}
+        </View>
+      ))}
+    </View>
+  );
+}
+
 /** Hides areas OpenBeta reports as having no climbs. Unknown totals are shown. */
 function hasClimbs(area: Area): boolean {
   return area.totalClimbs !== 0;
@@ -262,6 +310,8 @@ function emptyMessage({
 const styles = StyleSheet.create({
   content: { padding: Spacing.four, gap: Spacing.two },
   header: { gap: Spacing.two },
+  breadcrumbs: { flexDirection: 'row', flexWrap: 'wrap', rowGap: Spacing.one },
+  breadcrumb: { flexDirection: 'row', gap: Spacing.one, marginRight: Spacing.one },
   sectionTitle: { marginTop: Spacing.three, marginBottom: Spacing.one, letterSpacing: 0.6 },
   row: {
     flexDirection: 'row',
