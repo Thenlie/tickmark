@@ -2,7 +2,7 @@ import { useNetworkState } from 'expo-network';
 import { SymbolView } from 'expo-symbols';
 import { router, Stack, useNavigation, useScrollToTop } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Platform, Pressable, SectionList, StyleSheet, View } from 'react-native';
 
 import type { Area } from '@/climb/types';
@@ -60,13 +60,7 @@ export function AreaBrowser({ areaId }: { areaId: string | null }) {
   const key = `${areaId ?? ''}|${q}`;
   const [remote, setRemote] = useState<{ key: string; status: 'done' | 'failed' } | null>(null);
   const remoteStatus = remote?.key === key ? remote.status : null;
-  const track = (k: string, request: Promise<void>) =>
-    request.then(
-      () => setRemote({ key: k, status: 'done' }),
-      () => setRemote({ key: k, status: 'failed' }),
-    );
-
-  const { data } = useDbQuery<{ area: Area | null; favorite: boolean; sections: Section[] }>(
+  const { data, reload } = useDbQuery<{ area: Area | null; favorite: boolean; sections: Section[] }>(
     async (db) => {
       if (searching) {
         const results = (await searchCached(db, q)).filter(hasClimbs);
@@ -89,6 +83,20 @@ export function AreaBrowser({ areaId }: { areaId: string | null }) {
     },
     ['areas', 'area_climbs', 'favorite_areas'],
     key,
+  );
+
+  // The status is set only after the list has reloaded with what the request wrote, so
+  // the empty message never shows "no results" over data that is about to appear.
+  const track = useEffectEvent((k: string, request: Promise<void>) =>
+    request
+      .then(
+        () => 'done' as const,
+        () => 'failed' as const,
+      )
+      .then(async (status) => {
+        await reload();
+        setRemote({ key: k, status });
+      }),
   );
 
   // Errors are expected offline; the cache is still shown.
