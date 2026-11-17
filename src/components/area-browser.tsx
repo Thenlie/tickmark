@@ -1,4 +1,4 @@
-import { useNetworkState } from 'expo-network';
+import { NetworkStateType, useNetworkState } from 'expo-network';
 import { SymbolView } from 'expo-symbols';
 import { router, Stack, useNavigation, useScrollToTop } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
@@ -6,6 +6,7 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Platform, Pressable, SectionList, StyleSheet, View } from 'react-native';
 
 import type { Area } from '@/climb/types';
+import { DownloadButton } from '@/components/download-button';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
@@ -19,29 +20,37 @@ import {
   setFavoriteArea,
   type AreaClimb,
 } from '@/db/areas';
+import { getDownloadForArea, listDownloads, type Download } from '@/db/downloads';
 import { useDbQuery } from '@/hooks/use-db-query';
 import { useTheme } from '@/hooks/use-theme';
 import { refreshArea, refreshCountries, searchRemote } from '@/openbeta/area-cache';
+import { downloadStatus } from '@/openbeta/download-labels';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-type Section = { title: string; data: Area[]; showPath?: boolean } | { title: string; data: AreaClimb[] };
+type Item = Area | AreaClimb | Download;
+type Section =
+  | { title: string; data: Area[]; showPath?: boolean }
+  | { title: string; data: AreaClimb[] }
+  | { title: string; data: Download[]; manage: true };
 
 /**
  * Browses the OpenBeta area tree from the local cache: countries at the top, then
  * sub-areas, then the climbs in a crag. Refreshes from OpenBeta in the background
  * when online; offline it shows whatever has been cached. The top level (no `areaId`)
- * lists favorite areas and has an area search; area screens have a favorite toggle.
+ * lists downloaded and favorite areas and has an area search; area screens have
+ * download and favorite toggles.
  */
 export function AreaBrowser({ areaId }: { areaId: string | null }) {
   const db = useSQLiteContext();
   const theme = useTheme();
   const network = useNetworkState();
   const online = network.isInternetReachable !== false && network.isConnected !== false;
+  const cellular = network.type === NetworkStateType.CELLULAR;
   const [query, setQuery] = useState('');
   const q = areaId ? '' : query.trim();
   const searching = q.length >= 2;
-  const listRef = useRef<SectionList<Area | AreaClimb, Section>>(null);
+  const listRef = useRef<SectionList<Item, Section>>(null);
   // Re-tapping the Explore tab scrolls the root list back to the top. iOS native tabs do
   // this themselves (the list must be the screen's first native child for them to find it),
   // so only Android needs it. SectionList's ref type doesn't match what useScrollToTop
@@ -60,28 +69,36 @@ export function AreaBrowser({ areaId }: { areaId: string | null }) {
   const key = `${areaId ?? ''}|${q}`;
   const [remote, setRemote] = useState<{ key: string; status: 'done' | 'failed' } | null>(null);
   const remoteStatus = remote?.key === key ? remote.status : null;
-  const { data, reload } = useDbQuery<{ area: Area | null; favorite: boolean; sections: Section[] }>(
+  const { data, reload } = useDbQuery<{
+    area: Area | null;
+    favorite: boolean;
+    download: Download | null;
+    sections: Section[];
+  }>(
     async (db) => {
       if (searching) {
         const results = (await searchCached(db, q)).filter(hasClimbs);
         const sections = results.length > 0 ? [{ title: 'Results', data: results, showPath: true }] : [];
-        return { area: null, favorite: false, sections };
+        return { area: null, favorite: false, download: null, sections };
       }
-      const [area, favorite, favorites, children, climbs] = await Promise.all([
+      const [area, favorite, download, downloads, favorites, children, climbs] = await Promise.all([
         areaId ? getArea(db, areaId) : Promise.resolve(null),
         areaId ? isFavoriteArea(db, areaId) : Promise.resolve(false),
+        areaId ? getDownloadForArea(db, areaId) : Promise.resolve(null),
+        areaId ? Promise.resolve([]) : listDownloads(db),
         areaId ? Promise.resolve([]) : listFavoriteAreas(db),
         getChildren(db, areaId),
         areaId ? listAreaClimbs(db, areaId) : Promise.resolve([]),
       ]);
       const sections: Section[] = [
+        { title: 'Downloaded', data: downloads, manage: true },
         { title: 'Favorites', data: favorites, showPath: true },
         { title: areaId ? 'Areas' : 'Countries', data: children.filter(hasClimbs) },
         { title: 'Climbs', data: climbs },
       ];
-      return { area, favorite, sections: sections.filter((s) => s.data.length > 0) };
+      return { area, favorite, download, sections: sections.filter((s) => s.data.length > 0) };
     },
-    ['areas', 'area_climbs', 'favorite_areas'],
+    ['areas', 'area_climbs', 'favorite_areas', 'downloads', 'download_areas', 'download_media', 'downloaded_media'],
     key,
   );
 
@@ -133,22 +150,25 @@ export function AreaBrowser({ areaId }: { areaId: string | null }) {
             title: data?.area?.name ?? '',
             headerRight: () =>
               data?.area && (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={data.favorite ? 'Remove from favorites' : 'Add to favorites'}
-                  accessibilityState={{ selected: data.favorite }}
-                  hitSlop={Spacing.two}
-                  onPress={() => setFavoriteArea(db, areaId, !data.favorite)}>
-                  <SymbolView
-                    name={
-                      data.favorite
-                        ? { ios: 'heart.fill', android: 'favorite' }
-                        : { ios: 'heart', android: 'favorite_border' }
-                    }
-                    tintColor={data.favorite ? theme.primary : theme.text}
-                    size={24}
-                  />
-                </Pressable>
+                <View style={styles.headerButtons}>
+                  <DownloadButton area={data.area} download={data.download} online={online} cellular={cellular} />
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={data.favorite ? 'Remove from favorites' : 'Add to favorites'}
+                    accessibilityState={{ selected: data.favorite }}
+                    hitSlop={Spacing.two}
+                    onPress={() => setFavoriteArea(db, areaId, !data.favorite)}>
+                    <SymbolView
+                      name={
+                        data.favorite
+                          ? { ios: 'heart.fill', android: 'favorite' }
+                          : { ios: 'heart', android: 'favorite_border' }
+                      }
+                      tintColor={data.favorite ? theme.primary : theme.text}
+                      size={24}
+                    />
+                  </Pressable>
+                </View>
               ),
           }}
         />
@@ -160,11 +180,11 @@ export function AreaBrowser({ areaId }: { areaId: string | null }) {
           onCancelButtonPress={() => setQuery('')}
         />
       )}
-      <SectionList<Area | AreaClimb, Section>
+      <SectionList<Item, Section>
         ref={listRef}
         style={{ flex: 1, backgroundColor: theme.background }}
         sections={data?.sections ?? []}
-        keyExtractor={(item) => ('climbId' in item ? item.climbId : item.id)}
+        keyExtractor={(item) => ('climbId' in item ? item.climbId : 'state' in item ? `download-${item.areaId}` : item.id)}
         contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={styles.content}
         stickySectionHeadersEnabled={false}
@@ -179,12 +199,45 @@ export function AreaBrowser({ areaId }: { areaId: string | null }) {
           </ThemedView>
         }
         renderSectionHeader={({ section }) => (
-          <ThemedText type="smallBold" themeColor="textSecondary" style={styles.sectionTitle}>
-            {section.title.toUpperCase()}
-          </ThemedText>
+          <View style={styles.sectionHeader}>
+            <ThemedText type="smallBold" themeColor="textSecondary" style={styles.sectionTitleText}>
+              {section.title.toUpperCase()}
+            </ThemedText>
+            {'manage' in section && (
+              <Pressable
+                accessibilityRole="button"
+                hitSlop={Spacing.two}
+                onPress={() => router.push('/explore/downloads')}
+                style={({ pressed }) => pressed && styles.pressed}>
+                <ThemedText type="smallBold" style={{ color: theme.primary }}>
+                  Manage
+                </ThemedText>
+              </Pressable>
+            )}
+          </View>
         )}
         renderItem={({ item, section }) =>
-          'climbId' in item ? (
+          'state' in item ? (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => router.push({ pathname: '/explore/[id]', params: { id: item.areaId } })}
+              style={({ pressed }) => pressed && styles.pressed}>
+              <ThemedView type="backgroundElement" style={styles.row}>
+                <ThemedView type="backgroundElement" style={styles.rowText}>
+                  <ThemedText numberOfLines={1}>{item.name ?? 'Area'}</ThemedText>
+                  <ThemedText
+                    type="small"
+                    numberOfLines={1}
+                    style={{ color: item.state === 'failed' ? theme.danger : theme.textSecondary }}>
+                    {downloadStatus(item)}
+                  </ThemedText>
+                </ThemedView>
+                <ThemedText type="small" themeColor="textSecondary">
+                  ›
+                </ThemedText>
+              </ThemedView>
+            </Pressable>
+          ) : 'climbId' in item ? (
             <Pressable
               accessibilityRole="button"
               onPress={() => router.push({ pathname: '/explore/climb/[id]', params: { id: item.climbId } })}
@@ -320,7 +373,15 @@ const styles = StyleSheet.create({
   header: { gap: Spacing.two },
   breadcrumbs: { flexDirection: 'row', flexWrap: 'wrap', rowGap: Spacing.one },
   breadcrumb: { flexDirection: 'row', gap: Spacing.one, marginRight: Spacing.one },
-  sectionTitle: { marginTop: Spacing.three, marginBottom: Spacing.one, letterSpacing: 0.6 },
+  sectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: Spacing.three,
+    marginBottom: Spacing.one,
+  },
+  sectionTitleText: { letterSpacing: 0.6 },
+  headerButtons: { flexDirection: 'row', alignItems: 'center', gap: Spacing.four },
   row: {
     flexDirection: 'row',
     alignItems: 'center',

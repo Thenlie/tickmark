@@ -7,11 +7,14 @@ import { ScrollView, StyleSheet } from 'react-native';
 import { SYSTEM_LABELS } from '@/climb/grades';
 import { DISCIPLINE_LABELS, SAFETY_LABELS } from '@/climb/labels';
 import type { Discipline, GradeSystem, Safety } from '@/climb/types';
+import { RemotePhotoStrip, type PhotoGroup } from '@/components/remote-photo-strip';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
+import { getArea } from '@/db/areas';
 import { getRemoteClimb } from '@/db/remote-climbs';
 import { useDbQuery } from '@/hooks/use-db-query';
+import { logError } from '@/log';
 import { useTheme } from '@/hooks/use-theme';
 import { refreshClimb } from '@/openbeta/area-cache';
 import type { RemoteGrades } from '@/openbeta/queries';
@@ -26,12 +29,23 @@ export default function ExploreClimbScreen() {
   const network = useNetworkState();
   const online = network.isInternetReachable !== false && network.isConnected !== false;
 
-  const { data } = useDbQuery((db) => getRemoteClimb(db, id), ['remote_climbs'], id);
+  const { data } = useDbQuery(
+    async (db) => {
+      const cached = await getRemoteClimb(db, id);
+      const area = cached?.areaId ? await getArea(db, cached.areaId) : null;
+      return cached && { ...cached, area };
+    },
+    ['remote_climbs', 'areas'],
+    id,
+  );
 
   useEffect(() => {
     if (!online) return;
     void getRemoteClimb(db, id).then((cached) => {
-      if (!cached || Date.now() - cached.fetchedAt > DAY_MS) refreshClimb(db, id).catch(() => {});
+      // Climbs cached before photos were fetched have no `media` yet.
+      if (!cached || cached.climb.media === undefined || Date.now() - cached.fetchedAt > DAY_MS) {
+        refreshClimb(db, id).catch((e) => logError('openbeta', e, { climb: id }));
+      }
     });
   }, [db, online, id]);
 
@@ -66,6 +80,10 @@ export default function ExploreClimbScreen() {
     { title: 'Protection', body: climb.content?.protection },
     { title: 'First ascent', body: climb.fa },
   ].filter((t) => t.body?.trim());
+  const photoGroups: PhotoGroup[] = [
+    { title: 'Photos', photos: climb.media ?? [] },
+    { title: `From ${data.area?.name ?? 'the area'}`, photos: data.area?.media ?? [] },
+  ];
 
   return (
     <ScrollView
@@ -96,6 +114,8 @@ export default function ExploreClimbScreen() {
       )}
 
       {facts.length > 0 && <ThemedText themeColor="textSecondary">{facts.join(' · ')}</ThemedText>}
+
+      <RemotePhotoStrip groups={photoGroups} online={online} />
 
       {text.map((t) => (
         <ThemedView key={t.title} style={styles.section}>

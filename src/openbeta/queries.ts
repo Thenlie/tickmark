@@ -1,4 +1,6 @@
-import type { Discipline } from '@/climb/types';
+import type { Discipline, OpenBetaPhoto } from '@/climb/types';
+
+const MEDIA_FIELDS = 'media { id mediaUrl width height username }';
 
 /** Fields we cache for every area. */
 const AREA_FIELDS = `
@@ -9,6 +11,7 @@ const AREA_FIELDS = `
   ancestors
   totalClimbs
   metadata { leaf isBoulder lat lng }
+  ${MEDIA_FIELDS}
 `;
 
 /** Fields we cache for every climb, so its detail screen works offline. */
@@ -24,6 +27,7 @@ const CLIMB_FIELDS = `
   content { description location protection }
   pathTokens
   pitches { pitchNumber length boltsCount description grades { yds french uiaa ewbank vscale font wi } }
+  ${MEDIA_FIELDS}
 `;
 
 export const AREA_QUERY = `
@@ -73,6 +77,7 @@ export type RemoteArea = {
   ancestors: string[] | null;
   totalClimbs: number | null;
   metadata: { leaf: boolean; isBoulder: boolean | null; lat: number | null; lng: number | null };
+  media: OpenBetaPhoto[] | null;
 };
 
 export type RemoteGrades = Partial<Record<'yds' | 'french' | 'uiaa' | 'ewbank' | 'vscale' | 'font' | 'wi', string | null>>;
@@ -92,6 +97,8 @@ export type RemoteClimb = {
   pitches:
     | { pitchNumber: number; length: number | null; boltsCount: number | null; description: string | null; grades: RemoteGrades | null }[]
     | null;
+  /** Missing on climbs cached before photos were fetched. */
+  media?: OpenBetaPhoto[] | null;
 };
 
 export type AreaQueryResult = {

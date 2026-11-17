@@ -50,6 +50,7 @@ const leafArea: Area = {
   lat: 37.4,
   lng: -118.5,
   totalClimbs: null,
+  media: [],
   fetchedAt: 0,
   childrenFetchedAt: null,
 };

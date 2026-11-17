@@ -7,7 +7,7 @@ import { flushAll } from '@/db/autosave';
 import { getClimb, listPendingClimbIds, listPitches, markFailed, markSubmitted } from '@/db/climbs';
 
 import { toClimbChange } from './climb-input';
-import { gql, OpenBetaError } from './client';
+import { gql, isRetryable } from './client';
 import { UPDATE_CLIMBS_MUTATION, type UpdateClimbsResult } from './queries';
 
 /**
@@ -72,12 +72,4 @@ async function sendOne(db: SQLiteDatabase, id: string): Promise<boolean> {
   // Edits made while the request was in flight leave updatedAt ahead, so they show as unsent.
   await markSubmitted(db, id, climb.updatedAt);
   return true;
-}
-
-function isRetryable(e: unknown): boolean {
-  if (!(e instanceof OpenBetaError)) return true;
-  if (e.kind === 'network') return true;
-  // 4xx means the request itself is wrong; anything else may be the server having a bad moment.
-  if (e.kind === 'http') return e.status === undefined || e.status >= 500 || e.status === 408 || e.status === 429;
-  return false;
 }

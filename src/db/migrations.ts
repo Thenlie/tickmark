@@ -93,6 +93,40 @@ const MIGRATIONS: string[] = [
   `
   ALTER TABLE areas ADD COLUMN total_climbs INTEGER;
   `,
+  `
+  ALTER TABLE areas ADD COLUMN media TEXT NOT NULL DEFAULT '[]';
+  CREATE TABLE app_state (
+    key TEXT PRIMARY KEY NOT NULL,
+    value TEXT
+  );
+  CREATE TABLE downloads (
+    area_id TEXT PRIMARY KEY NOT NULL,
+    state TEXT NOT NULL,
+    error TEXT,
+    climbs INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+  CREATE TABLE download_areas (
+    download_id TEXT NOT NULL,
+    area_id TEXT NOT NULL,
+    walked INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (download_id, area_id)
+  );
+  CREATE INDEX download_areas_area ON download_areas (area_id);
+  CREATE TABLE downloaded_media (
+    id TEXT PRIMARY KEY NOT NULL,
+    url TEXT NOT NULL,
+    path TEXT,
+    bytes INTEGER
+  );
+  CREATE TABLE download_media (
+    download_id TEXT NOT NULL,
+    media_id TEXT NOT NULL,
+    PRIMARY KEY (download_id, media_id)
+  );
+  CREATE INDEX download_media_media ON download_media (media_id);
+  `,
 ];
 
 export async function migrateDbIfNeeded(db: SQLiteDatabase) {

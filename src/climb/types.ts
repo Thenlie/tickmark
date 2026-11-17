@@ -77,6 +77,15 @@ export type Photo = {
   createdAt: number;
 };
 
+/** A user photo hosted by OpenBeta. `mediaUrl` is a path on the media host. */
+export type OpenBetaPhoto = {
+  id: string;
+  mediaUrl: string;
+  width: number;
+  height: number;
+  username: string | null;
+};
+
 export type Area = {
   id: string;
   name: string;
@@ -90,6 +99,8 @@ export type Area = {
   lng: number | null;
   /** Climbs in this area and everything under it, per OpenBeta. Null until fetched. */
   totalClimbs: number | null;
+  /** Photos OpenBeta has tagged to this area itself (not its climbs). */
+  media: OpenBetaPhoto[];
   fetchedAt: number;
   childrenFetchedAt: number | null;
 };

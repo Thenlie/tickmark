@@ -38,3 +38,12 @@ export async function gql<T>(query: string, variables: Record<string, unknown> =
   if (!body.data) throw new OpenBetaError('Empty response', 'graphql');
   return body.data;
 }
+
+/** True for errors worth retrying later: no connection, or the server having a bad moment. */
+export function isRetryable(e: unknown): boolean {
+  if (!(e instanceof OpenBetaError)) return true;
+  if (e.kind === 'network') return true;
+  // 4xx means the request itself is wrong.
+  if (e.kind === 'http') return e.status === undefined || e.status >= 500 || e.status === 408 || e.status === 429;
+  return false;
+}

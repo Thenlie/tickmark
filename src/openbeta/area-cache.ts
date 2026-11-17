@@ -39,6 +39,7 @@ function toAreaInput(a: RemoteArea): AreaInput {
     lat: a.metadata.lat,
     lng: a.metadata.lng,
     totalClimbs: a.totalClimbs,
+    media: a.media ?? [],
   };
 }
 

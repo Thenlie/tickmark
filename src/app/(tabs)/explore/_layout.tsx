@@ -6,6 +6,7 @@ export default function ExploreLayout() {
       <Stack.Screen name="index" options={{ title: 'Explore', headerLargeTitle: true }} />
       <Stack.Screen name="[id]" />
       <Stack.Screen name="climb/[id]" />
+      <Stack.Screen name="downloads" options={{ title: 'Downloaded' }} />
     </Stack>
   );
 }

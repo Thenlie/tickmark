@@ -6,6 +6,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { flushAll } from '@/db/autosave';
 import { migrateDbIfNeeded } from '@/db/migrations';
+import { useDownloadQueue } from '@/hooks/use-download-queue';
 import { useSubmissionQueue } from '@/hooks/use-submission-queue';
 
 // Check the literal `__DEV__` here: Metro folds it to `false` in production and drops the
@@ -33,6 +34,7 @@ export default function RootLayout() {
         onInit={migrateDbIfNeeded}
         options={{ enableChangeListener: true }}>
         <SubmissionQueue />
+        <DownloadQueue />
         <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
           <Stack screenOptions={{ headerBackButtonDisplayMode: 'minimal' }}>
             <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
@@ -49,8 +51,13 @@ export default function RootLayout() {
   );
 }
 
-/** Needs the database, so it lives inside `SQLiteProvider`. */
+/** These need the database, so they live inside `SQLiteProvider`. */
 function SubmissionQueue() {
   useSubmissionQueue();
+  return null;
+}
+
+function DownloadQueue() {
+  useDownloadQueue();
   return null;
 }
