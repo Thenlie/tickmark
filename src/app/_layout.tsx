@@ -8,6 +8,13 @@ import { flushAll } from '@/db/autosave';
 import { migrateDbIfNeeded } from '@/db/migrations';
 import { useSubmissionQueue } from '@/hooks/use-submission-queue';
 
+// Check the literal `__DEV__` here: Metro folds it to `false` in production and drops the
+// `require`, so no dev tools code ships. Don't move it behind a variable or helper.
+const DevTools = __DEV__
+  ? // eslint-disable-next-line @typescript-eslint/no-require-imports
+    (require('@/dev-tools') as typeof import('@/dev-tools')).DevTools
+  : null;
+
 export default function RootLayout() {
   const colorScheme = useColorScheme();
 
@@ -36,6 +43,7 @@ export default function RootLayout() {
             <Stack.Screen name="climb/[id]/review" options={{ title: 'Check and send' }} />
           </Stack>
         </ThemeProvider>
+        {DevTools && <DevTools />}
       </SQLiteProvider>
     </GestureHandlerRootView>
   );
