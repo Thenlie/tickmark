@@ -7,7 +7,7 @@ import { flushAll } from '@/db/autosave';
 import { getClimb, listPendingClimbIds, listPitches, markFailed, markSubmitted } from '@/db/climbs';
 
 import { toClimbChange } from './climb-input';
-import { gql, isRetryable } from './client';
+import { gqlWrite, isRetryable } from './client';
 import { UPDATE_CLIMBS_MUTATION, type UpdateClimbsResult } from './queries';
 
 /**
@@ -60,7 +60,7 @@ async function sendOne(db: SQLiteDatabase, id: string): Promise<boolean> {
   }
 
   try {
-    await gql<UpdateClimbsResult>(UPDATE_CLIMBS_MUTATION, {
+    await gqlWrite<UpdateClimbsResult>(UPDATE_CLIMBS_MUTATION, {
       input: { parentId: climb.areaId, changes: [toClimbChange(climb, pitches, randomUUID)] },
     });
   } catch (e) {

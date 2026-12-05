@@ -3,7 +3,7 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 import { replaceAreaClimbs, upsertAreas, type AreaInput } from '@/db/areas';
 import { upsertRemoteClimbs } from '@/db/remote-climbs';
 
-import { gql } from './client';
+import { gqlRead } from './client';
 import {
   AREA_QUERY,
   CLIMB_QUERY,
@@ -50,7 +50,7 @@ export function firstGrade(grades: RemoteGrades | null): string | null {
 
 /** Refreshes one area, its direct children and (for leaf areas) its climbs. */
 export async function refreshArea(db: SQLiteDatabase, id: string): Promise<void> {
-  const { area } = await gql<AreaQueryResult>(AREA_QUERY, { uuid: id });
+  const { area } = await gqlRead<AreaQueryResult>(AREA_QUERY, { uuid: id });
   if (!area) return;
   await upsertAreas(db, [toAreaInput(area)]);
   await upsertAreas(db, area.children.map(toAreaInput), { childrenOf: area.uuid });
@@ -63,24 +63,24 @@ export async function refreshArea(db: SQLiteDatabase, id: string): Promise<void>
 }
 
 export async function refreshClimb(db: SQLiteDatabase, id: string): Promise<void> {
-  const { climb } = await gql<ClimbQueryResult>(CLIMB_QUERY, { uuid: id });
+  const { climb } = await gqlRead<ClimbQueryResult>(CLIMB_QUERY, { uuid: id });
   if (!climb) return;
   const { parent, ...rest } = climb;
   await upsertRemoteClimbs(db, parent?.uuid ?? null, [rest]);
 }
 
 export async function refreshCountries(db: SQLiteDatabase): Promise<void> {
-  const { countries } = await gql<CountriesResult>(COUNTRIES_QUERY);
+  const { countries } = await gqlRead<CountriesResult>(COUNTRIES_QUERY);
   await upsertAreas(db, countries.map(toAreaInput));
 }
 
 export async function searchRemote(db: SQLiteDatabase, match: string): Promise<void> {
-  const { areas } = await gql<SearchAreasResult>(SEARCH_AREAS_QUERY, { match, limit: 30 });
+  const { areas } = await gqlRead<SearchAreasResult>(SEARCH_AREAS_QUERY, { match, limit: 30 });
   await upsertAreas(db, areas.map(toAreaInput));
 }
 
 export async function nearbyRemote(db: SQLiteDatabase, lat: number, lng: number): Promise<void> {
-  const { cragsNear } = await gql<CragsNearResult>(CRAGS_NEAR_QUERY, { lat, lng, maxDistance: 20_000 });
+  const { cragsNear } = await gqlRead<CragsNearResult>(CRAGS_NEAR_QUERY, { lat, lng, maxDistance: 20_000 });
   const crags = cragsNear.flatMap((bucket) => bucket.crags ?? []);
   await upsertAreas(db, crags.map(toAreaInput));
 }

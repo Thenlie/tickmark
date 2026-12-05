@@ -1,6 +1,8 @@
-// Local openbeta-graphql server only, set in .env.local. No production fallback so dev
-// builds can't write to the live API. TODO before release: point at https://api.openbeta.io.
-const ENDPOINT = process.env.EXPO_PUBLIC_OPENBETA_ENDPOINT;
+// Reads (explore) hit the live API. Writes (contribute) go to a local openbeta-graphql
+// server set in .env.local, with no production fallback so dev builds can't write to the
+// live API. TODO before release: point writes at https://api.openbeta.io.
+const READ_ENDPOINT = process.env.EXPO_PUBLIC_OPENBETA_READ_ENDPOINT ?? 'https://api.openbeta.io';
+const WRITE_ENDPOINT = process.env.EXPO_PUBLIC_OPENBETA_WRITE_ENDPOINT;
 const TIMEOUT_MS = 8000;
 
 export class OpenBetaError extends Error {
@@ -13,14 +15,24 @@ export class OpenBetaError extends Error {
   }
 }
 
-/** Minimal GraphQL POST. Callers run it in the background and fall back to the cache on failure. */
-export async function gql<T>(query: string, variables: Record<string, unknown> = {}): Promise<T> {
-  if (!ENDPOINT) throw new OpenBetaError('EXPO_PUBLIC_OPENBETA_ENDPOINT is not set', 'network');
+/** Runs a query. Callers run it in the background and fall back to the cache on failure. */
+export function gqlRead<T>(query: string, variables: Record<string, unknown> = {}): Promise<T> {
+  return post<T>(READ_ENDPOINT, query, variables);
+}
+
+/** Runs a mutation against the write endpoint. */
+export async function gqlWrite<T>(query: string, variables: Record<string, unknown> = {}): Promise<T> {
+  if (!WRITE_ENDPOINT) throw new OpenBetaError('EXPO_PUBLIC_OPENBETA_WRITE_ENDPOINT is not set', 'network');
+  return post<T>(WRITE_ENDPOINT, query, variables);
+}
+
+/** Minimal GraphQL POST. */
+async function post<T>(endpoint: string, query: string, variables: Record<string, unknown>): Promise<T> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
   let res: Response;
   try {
-    res = await fetch(ENDPOINT, {
+    res = await fetch(endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
       body: JSON.stringify({ query, variables }),
