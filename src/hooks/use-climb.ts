@@ -1,7 +1,7 @@
 import { computeStatus, type ClimbStatus } from '@/climb/readiness';
 import type { Area, Climb, Photo, Pitch } from '@/climb/types';
 import { getArea, getAreas } from '@/db/areas';
-import { getClimb, listAllPitches, listClimbs, listPitches } from '@/db/climbs';
+import { countPendingClimbs, getClimb, listAllPitches, listClimbs, listPitches } from '@/db/climbs';
 import { listPhotos } from '@/db/photos';
 
 import { useDbQuery } from './use-db-query';
@@ -49,4 +49,9 @@ export function useClimbs() {
     ['climbs', 'pitches', 'areas'],
     'all',
   ).data;
+}
+
+/** How many climbs are queued to send. `undefined` while loading. */
+export function usePendingCount() {
+  return useDbQuery(countPendingClimbs, ['climbs'], 'pending').data;
 }

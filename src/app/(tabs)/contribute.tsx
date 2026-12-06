@@ -5,6 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { displayStatus } from '@/climb/readiness';
 import { ClimbCard } from '@/components/climb-card';
+import { SendBlockerBanner } from '@/components/send-blocker-banner';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
@@ -33,6 +34,7 @@ export default function ContributeScreen() {
     <ThemedView style={styles.container}>
       <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right', 'bottom']}>
         <ThemedText type="subtitle">Contribute</ThemedText>
+        <SendBlockerBanner />
 
         <SectionList
           style={styles.list}

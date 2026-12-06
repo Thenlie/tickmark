@@ -48,7 +48,9 @@
           "photosPermission": "Tickmark lets you attach photos of a climb.",
           "cameraPermission": "Tickmark lets you take photos of a climb."
         }
-      ]
+      ],
+      "expo-secure-store",
+      "expo-web-browser"
     ],
     "experiments": {
       "typedRoutes": true,

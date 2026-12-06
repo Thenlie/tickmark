@@ -11,8 +11,8 @@ import { gqlWrite, isRetryable } from './client';
 import { UPDATE_CLIMBS_MUTATION, type UpdateClimbsResult } from './queries';
 
 /**
- * Sends queued climbs to OpenBeta. Climbs stay `pending` through network and server
- * errors and are tried again on the next run; only a rejection of the climb itself
+ * Sends queued climbs to OpenBeta. Climbs stay `pending` through network, server and
+ * sign-in errors (signed out, no editor role) and are tried again on the next run; only a rejection of the climb itself
  * marks it `failed`. Sends are upserts keyed on the climb id, so a retry after a lost
  * response can't create a duplicate.
  */

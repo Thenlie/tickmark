@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import { AppState, useColorScheme } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
+import { loadSession } from '@/auth/session';
 import { flushAll } from '@/db/autosave';
 import { migrateDbIfNeeded } from '@/db/migrations';
 import { useDownloadQueue } from '@/hooks/use-download-queue';
@@ -18,6 +19,10 @@ const DevTools = __DEV__
 
 export default function RootLayout() {
   const colorScheme = useColorScheme();
+
+  useEffect(() => {
+    void loadSession();
+  }, []);
 
   // Write any debounced edits before the OS can suspend or kill the app.
   useEffect(() => {

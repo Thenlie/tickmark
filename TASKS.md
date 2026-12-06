@@ -22,7 +22,7 @@ Note: the local write target is currently broken. Port 4000 on the dev machine i
 id: add-openbeta-auth-and-login-ui
 title: Add OpenBeta auth and login UI
 priority: 1
-status: todo
+status: in-progress
 tags: [auth, openbeta, ui]
 created: 2026-12-05
 effort: l
@@ -102,3 +102,21 @@ Let users log ascents (ticks) of climbs with `addTick`, `editTick` and `deleteTi
 - Offline first: ticks will often be logged at the crag. Save locally, queue, and show sync status.
 - `addTick` has no client-supplied id, so make retries safe against duplicates.
 - Upstream: the tick mutations have no rule in `permissions.ts` and the resolvers don't appear to check the user. Confirm how auth works for ticks before building on them, and consider reporting it to OpenBeta.
+
+---
+id: request-openbeta-auth0-client
+title: Request OpenBeta Auth0 client
+priority: 1
+status: in-progress
+tags: [auth, openbeta]
+created: 2026-12-06
+effort: s
+links:
+  - https://github.com/OpenBeta/open-tacos/tree/develop/AuthProvider/postLoginAction
+---
+Sign-in needs a Native Auth0 application for Tickmark in OpenBeta's tenant. The API checks tokens against OpenBeta's signing keys, so a tenant of our own won't work, and their Auth0 config lives in the dashboard (not in code), so a maintainer has to create it.
+
+- Ask on the OpenBeta Discord for a Native app: no client secret, Authorization Code + PKCE, refresh tokens with rotation, callback `tickmark://callback`, ideally flagged third-party. Dev tenant (`dev-fmjy7n5n.us.auth0.com`) first, prod before release.
+- Confirm the post-login Actions run for every client, so tokens carry the `roles`/`uuid` claims.
+- Put the domain and client ID in `.env.local` (`EXPO_PUBLIC_AUTH0_DOMAIN`, `EXPO_PUBLIC_AUTH0_CLIENT_ID`) and in EAS environment variables for builds.
+- Then test sign-in end to end against a local openbeta-graphql started with `yarn serve` (real auth, not `serve-dev`).

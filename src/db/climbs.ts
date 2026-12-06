@@ -204,6 +204,11 @@ export async function listPendingClimbIds(db: SQLiteDatabase): Promise<string[]>
   return rows.map((r) => r.id);
 }
 
+export async function countPendingClimbs(db: SQLiteDatabase): Promise<number> {
+  const row = await db.getFirstAsync<{ n: number }>(`SELECT COUNT(*) AS n FROM climbs WHERE sync_state = 'pending'`);
+  return row?.n ?? 0;
+}
+
 /** Records a send OpenBeta accepted. `version` is the `updatedAt` of the data that was sent. */
 export async function markSubmitted(db: SQLiteDatabase, id: string, version: number): Promise<void> {
   await db.runAsync(

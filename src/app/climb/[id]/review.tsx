@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { fieldsFor } from '@/climb/fields';
 import { SYSTEM_LABELS } from '@/climb/grades';
 import { KIND_LABELS, disciplineSummary } from '@/climb/labels';
+import { SendBlockerBanner } from '@/components/send-blocker-banner';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
@@ -110,6 +111,8 @@ function Review({ bundle }: { bundle: ClimbBundle }) {
             OpenBeta doesn&apos;t take {unsent.join(', ')} yet. They stay on this phone.
           </ThemedText>
         )}
+
+        {ready && <SendBlockerBanner forClimb />}
 
         <ThemedText type="small" themeColor="textSecondary">
           {offline
